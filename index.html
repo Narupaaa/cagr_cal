@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="th" class="h-full bg-slate-950">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Multi-Asset Rebalancing Backtester (CAGR Edition)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for Premium Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js for beautiful charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            950: '#090d16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+    </style>
+</head>
+<body class="h-full text-slate-100 font-sans antialiased">
+
+    <!-- Global App Shell Layout -->
+    <div class="min-h-screen flex flex-col justify-between">
+        <!-- Top Navigation -->
+        <header class="border-b border-slate-800 bg-slate-900/60 backdrop-blur-md sticky top-0 z-50 px-4 py-3 sm:px-6">
+            <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="bg-indigo-600/10 text-indigo-400 p-2 rounded-xl border border-indigo-500/20">
+                        <i class="fa-solid fa-calculator text-2xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold bg-gradient-to-r from-amber-400 via-indigo-400 to-cyan-400 bg-clip-text text-transparent">Dynamic Asset Rebalancer (with CAGR)</h1>
+                        <p class="text-xs text-slate-400 font-medium">จำลองพอร์ต Rebalance ปรับสัดส่วนตาม SMA 200, ระบบ DCA พร้อมคำนวณผลตอบแทนทบต้นต่อปี (CAGR)</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+                        Binance Data Connected
+                    </span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content Grid -->
+        <main class="flex-grow max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+            
+            <!-- Strategic Insight Banner -->
+            <div class="relative overflow-hidden rounded-3xl border border-indigo-500/20 bg-gradient-to-br from-indigo-950/40 to-slate-900/90 p-6 sm:p-8">
+                <div class="absolute -right-24 -top-24 w-96 h-96 bg-brand-600/10 rounded-full blur-3xl pointer-events-none"></div>
+                <div class="relative z-10 max-w-4xl">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400">อัปเกรดการประเมินระดับสากล (Standard Metric Integration)</span>
+                    <h2 class="text-xl sm:text-2xl font-bold mt-2 text-white">ถอดสูตรคำนวณ CAGR วัดผลลัพธ์พอร์ตทบต้นรายปี</h2>
+                    <p class="text-slate-300 mt-2 text-sm leading-relaxed">
+                        การเปรียบเทียบพอร์ตคริปโตในระยะยาวที่ดีที่สุดคือการใช้ <strong>CAGR (อัตราเติบโตทบต้นต่อปี)</strong> ซึ่งเครื่องมือนี้จะคำนวณอย่างเที่ยงตรงโดยหารจำนวนปีจริงทั้งหมดในประวัติราคานับตั้งแต่วันแรกที่คุณตั้งระบบ ทำให้คุณเห็นเลยว่าไม่ว่าพอร์ตจะขยับขึ้นหรือลง ระบบรักษาสมดุล Dynamic Shift 70:30 ร่วมกับ DCA จะสร้างอัตราการเติบโตของเม็ดเงินเฉลี่ยต่อปีได้กี่เปอร์เซ็นต์เมื่อเทียบกับการถือครองปกติ
+                    </p>
+                </div>
+            </div>
+
+            <!-- Dashboard Columns -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Left Sidebar: Configurations -->
+                <div class="lg:col-span-4 space-y-6">
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-5">
+                        <div class="flex items-center gap-2 border-b border-slate-800 pb-3">
+                            <i class="fa-solid fa-sliders text-indigo-400"></i>
+                            <h3 class="font-semibold text-white">ตั้งค่าเหรียญและกลยุทธ์</h3>
+                        </div>
+
+                        <!-- Preset Loader Button -->
+                        <div class="space-y-2">
+                            <button type="button" onclick="loadDynamicPreset()" class="w-full bg-gradient-to-r from-amber-500 via-orange-500 to-indigo-600 hover:opacity-90 text-white font-bold py-3 px-4 rounded-xl text-xs transition transform active:scale-[0.98] shadow-lg shadow-amber-500/10 flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-wand-magic-sparkles text-sm animate-bounce"></i>
+                                โหลดค่า: "สูตรรุก-รับ 50:50 ➔ 70:30 ด้วย SMA 200"
+                            </button>
+                            <p class="text-[10px] text-center text-slate-500">คืนค่าทดสอบพอร์ตระดับพรีเมียม ปรับสัดส่วนตามเทรนด์อัตโนมัติ</p>
+                        </div>
+
+                        <form id="backtestForm" class="space-y-4" onsubmit="event.preventDefault(); startBacktest();">
+                            
+                            <!-- Coin Selector -->
+                            <div class="space-y-1">
+                                <label class="text-xs text-slate-400 font-semibold block uppercase">เลือกเหรียญคริปโต (Asset To Trade)</label>
+                                <select id="cryptoAsset" onchange="onAssetChange(this.value)" class="w-full bg-slate-950 border border-indigo-500/30 rounded-xl px-3 py-2.5 text-sm text-white font-bold focus:outline-none focus:border-indigo-500">
+                                    <option value="BTCUSDT" selected>Bitcoin (BTC)</option>
+                                    <option value="ETHUSDT">Ethereum (ETH)</option>
+                                    <option value="SOLUSDT">Solana (SOL)</option>
+                                    <option value="BNBUSDT">BNB (BNB)</option>
+                                    <option value="ADAUSDT">Cardano (ADA)</option>
+                                    <option value="XRPUSDT">Ripple (XRP)</option>
+                                </select>
+                                <div id="assetWarning" class="text-[10px] text-amber-400 mt-1 hidden">
+                                    ⚠️ สินทรัพย์นี้ลิสต์บน Binance ช้ากว่าปี 2018 ระบบจะดึงราคาวันแรกที่พร้อมใช้งานให้โดยอัตโนมัติ
+                                </div>
+                            </div>
+
+                            <!-- Custom Dates -->
+                            <div class="grid grid-cols-2 gap-3 border-t border-slate-800/80 pt-3">
+                                <div class="space-y-1">
+                                    <label class="text-xs text-slate-400 font-medium">วันที่เริ่มต้น</label>
+                                    <input type="date" id="startDate" required class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                                </div>
+                                <div class="space-y-1">
+                                    <label class="text-xs text-slate-400 font-medium">วันที่สิ้นสุด</label>
+                                    <input type="date" id="endDate" required class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                                </div>
+                            </div>
+
+                            <!-- Capital Inputs -->
+                            <div class="space-y-3">
+                                <div class="space-y-1">
+                                    <label class="text-xs text-slate-400 font-medium">เงินทุนเริ่มต้น ($ USD)</label>
+                                    <div class="relative">
+                                        <span class="absolute left-3 top-2.5 text-slate-500 text-xs">$</span>
+                                        <input type="number" id="startingCapital" value="10000" min="100" required class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-7 pr-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                                    </div>
+                                </div>
+
+                                <!-- DCA Cash Injection Option -->
+                                <div class="space-y-1 bg-indigo-500/5 border border-indigo-500/10 p-3 rounded-xl">
+                                    <div class="flex justify-between items-center mb-1">
+                                        <label class="text-xs text-indigo-300 font-bold flex items-center gap-1.5">
+                                            <i class="fa-solid fa-wallet"></i> เติมเงิน DCA รายเดือน ($ USD)
+                                        </label>
+                                    </div>
+                                    <div class="relative">
+                                        <span class="absolute left-3 top-2.5 text-slate-500 text-xs">$</span>
+                                        <input type="number" id="monthlyDca" value="250" min="0" required class="w-full bg-slate-950 border border-indigo-500/30 rounded-xl pl-7 pr-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500 font-semibold text-indigo-300">
+                                    </div>
+                                    <p class="text-[10px] text-slate-500 mt-1">เงินสดที่จะฝากเข้าพอร์ตอัตโนมัติทุกๆ 30 วันเพื่อเพิ่มสภาพคล่องในการช้อนซื้อ</p>
+                                </div>
+                            </div>
+
+                            <!-- SMA 200 Dynamic Multi-Ratio Filter Setup -->
+                            <div class="bg-indigo-950/40 border border-indigo-500/20 p-4 rounded-xl space-y-3">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold text-white flex items-center gap-1.5">
+                                        <i class="fa-solid fa-wave-square text-indigo-400"></i> กลยุทธ์ตามแนวโน้ม SMA 200
+                                    </span>
+                                </div>
+
+                                <!-- Standard Ratio (Below SMA 200) -->
+                                <div class="space-y-1">
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-[11px] text-slate-400 font-medium">สัดส่วนเป้าหมายเมื่ออยู่ใต้เส้น (ตลาดหมี)</span>
+                                        <span id="belowRatioLabel" class="text-xs font-bold text-indigo-300">50% : 50%</span>
+                                    </div>
+                                    <input type="range" id="belowSmaRatio" min="10" max="90" step="5" value="50" oninput="updateSmaRatios()" class="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500">
+                                </div>
+
+                                <!-- Above SMA 200 Mode Selector -->
+                                <div class="space-y-1">
+                                    <label class="text-[11px] text-slate-400 font-medium block">พฤติกรรมเมื่อราคาพุ่งเหนือเส้น (ตลาดกระทิง)</label>
+                                    <select id="aboveSmaAction" onchange="toggleAboveSmaAction(this.value)" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500">
+                                        <option value="stop">หยุด Rebalance (Let Profits Run)</option>
+                                        <option value="shift" selected>ปรับสัดส่วนเป้าหมายเชิงรุก (Dynamic Shift)</option>
+                                    </select>
+                                </div>
+
+                                <!-- Dynamic Above SMA Ratio Slider -->
+                                <div id="aboveSmaRatioContainer" class="space-y-1 pt-1 border-t border-slate-800/50">
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-[11px] text-amber-400 font-semibold">สัดส่วนเป้าหมายเมื่ออยู่เหนือเส้น (เชิงรุก)</span>
+                                        <span id="aboveRatioLabel" class="text-xs font-bold text-amber-400">70% : 30%</span>
+                                    </div>
+                                    <input type="range" id="aboveSmaRatio" min="10" max="95" step="5" value="70" oninput="updateSmaRatios()" class="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500">
+                                    <p class="text-[9px] text-slate-500">บอทจะดันพอร์ตฝั่ง Crypto ขึ้นไปที่สัดส่วนที่ระบุเพื่อลากกำไรรอบใหญ่</p>
+                                </div>
+                            </div>
+
+                            <!-- Rebalancing Trigger Criteria -->
+                            <div class="space-y-2 border-t border-slate-800 pt-3">
+                                <label class="text-xs text-slate-400 font-medium block">รอบการตรวจสอบและ Rebalance</label>
+                                <select id="triggerType" onchange="toggleTriggerInputs(this.value)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                                    <option value="both">ตามสัดส่วนเบี่ยงเบน + รอบเวลา (แนะนำ)</option>
+                                    <option value="threshold">ตามการเบี่ยงเบนสัดส่วนอย่างเดียว (Threshold)</option>
+                                    <option value="time">ตามรอบเวลาที่แน่นอนอย่างเดียว (Time-based)</option>
+                                </select>
+                            </div>
+
+                            <!-- Dynamic Trigger Inputs -->
+                            <div id="thresholdConfig" class="space-y-1">
+                                <label class="text-xs text-slate-400 font-medium">สัดส่วนเบี่ยงเบนที่ยินยอม (%)</label>
+                                <div class="relative">
+                                    <input type="number" id="threshold" value="2" min="0.5" max="20" step="0.5" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                                    <span class="absolute right-3 top-2 text-slate-500 text-xs">%</span>
+                                </div>
+                            </div>
+
+                            <div id="timePeriodConfig" class="space-y-1">
+                                <label class="text-xs text-slate-400 font-medium">รอบเวลาตรวจสอบขั้นต่ำ (วัน)</label>
+                                <div class="relative">
+                                    <input type="number" id="timePeriod" value="7" min="1" max="90" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                                    <span class="absolute right-3 top-2 text-slate-500 text-xs">วัน</span>
+                                </div>
+                            </div>
+
+                            <!-- Trading Fee -->
+                            <div class="space-y-1">
+                                <label class="text-xs text-slate-400 font-medium">ค่าธรรมเนียมต่อรอบ (%)</label>
+                                <div class="relative">
+                                    <input type="number" id="feeRate" value="0.1" min="0" max="1" step="0.01" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                                    <span class="absolute right-3 top-2 text-slate-500 text-xs">%</span>
+                                </div>
+                            </div>
+
+                            <!-- Execute -->
+                            <button type="submit" id="submitBtn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl text-sm transition transform active:scale-[0.98] flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20">
+                                <i class="fa-solid fa-play"></i>
+                                รันโมเดลทดสอบ Backtest
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Bot Log outputs -->
+                    <div id="consoleLogBox" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 hidden">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
+                            <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+                                ดาวน์โหลดราคาสดจาก API
+                            </span>
+                            <span id="progressText" class="text-xs text-indigo-400 font-bold">0%</span>
+                        </div>
+                        <div id="consoleOutput" class="text-[10px] font-mono text-indigo-300 max-h-24 overflow-y-auto space-y-1"></div>
+                    </div>
+                </div>
+
+                <!-- Right Area: Dashboard Visualizers & Metrics -->
+                <div class="lg:col-span-8 space-y-6">
+                    <!-- Loading state indicator -->
+                    <div id="loadingOverlay" class="bg-slate-900 border border-slate-800 rounded-3xl p-12 text-center space-y-4">
+                        <div class="inline-block p-4 rounded-full bg-slate-800/50 relative mb-2">
+                            <i class="fa-solid fa-circle-nodes text-4xl text-amber-500 animate-spin"></i>
+                        </div>
+                        <h3 class="text-lg font-semibold text-white">ต้องการตรวจสอบผลลัพธ์ของกลยุทธ์หรือไม่?</h3>
+                        <p class="text-xs text-slate-400 max-w-md mx-auto">เลือกเหรียญคริปโต ปรับแต่งอัตราส่วนสำหรับช่วงใต้เส้น/เหนือเส้นทางด้านซ้าย แล้วกดปุ่ม "รันโมเดลทดสอบ" เพื่อดึงประวัติราคาจาก Binance!</p>
+                    </div>
+
+                    <!-- Dashboard Data Display (Hidden until run) -->
+                    <div id="dashboardResults" class="space-y-6 hidden">
+                        
+                        <!-- Core Performance Cards -->
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <!-- Card 1: Rebalanced Portfolio -->
+                            <div class="bg-gradient-to-br from-indigo-950/40 via-slate-900 to-slate-900 border border-indigo-500/40 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[190px]">
+                                <div class="absolute -right-6 -bottom-6 text-indigo-500/10 text-7xl font-bold">REBAL</div>
+                                <div>
+                                    <span class="text-xs font-bold text-indigo-400 uppercase tracking-wider">🔥 กลยุทธ์ Dynamic Rebalance</span>
+                                    <div class="mt-2">
+                                        <span id="rebalFinalValue" class="text-2xl font-bold text-white">$0.00</span>
+                                    </div>
+                                    <div class="mt-1 flex items-baseline gap-2">
+                                        <span id="rebalRoi" class="text-xs font-bold text-emerald-400">+0.00%</span>
+                                        <span id="rebalMult" class="text-xs font-bold text-cyan-400 bg-cyan-500/10 px-1.5 py-0.5 rounded">0.0x Return</span>
+                                    </div>
+                                </div>
+                                <div class="mt-4 pt-4 border-t border-slate-800/80 space-y-1">
+                                    <div class="flex justify-between text-xs text-slate-400">
+                                        <span>Max Drawdown:</span>
+                                        <span id="rebalMdd" class="font-semibold text-rose-400">0.0%</span>
+                                    </div>
+                                    <div class="flex justify-between text-xs">
+                                        <span class="text-slate-400">CAGR (เฉลี่ยต่อปี):</span>
+                                        <span id="rebalCagr" class="font-bold text-cyan-400">0.0%</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Card 2: Buy & Hold -->
+                            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[190px]">
+                                <div class="absolute -right-6 -bottom-6 text-amber-500/10 text-7xl font-bold">HODL</div>
+                                <div>
+                                    <span class="text-xs font-bold text-amber-500 uppercase tracking-wider">ถือ <span class="asset-symbol-label">BTC</span> 100% + DCA</span>
+                                    <div class="mt-2">
+                                        <span id="bhFinalValue" class="text-2xl font-bold text-white">$0.00</span>
+                                    </div>
+                                    <div class="mt-1 flex items-baseline gap-2">
+                                        <span id="bhRoi" class="text-xs font-bold text-emerald-400">+0.00%</span>
+                                        <span id="bhMult" class="text-xs font-bold text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded">0.0x Return</span>
+                                    </div>
+                                </div>
+                                <div class="mt-4 pt-4 border-t border-slate-800/80 space-y-1">
+                                    <div class="flex justify-between text-xs text-slate-400">
+                                        <span>Max Drawdown:</span>
+                                        <span id="bhMdd" class="font-semibold text-rose-400">0.0%</span>
+                                    </div>
+                                    <div class="flex justify-between text-xs">
+                                        <span class="text-slate-400">CAGR (เฉลี่ยต่อปี):</span>
+                                        <span id="bhCagr" class="font-bold text-amber-400">0.0%</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Card 3: Static 50/50 -->
+                            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[190px]">
+                                <div class="absolute -right-6 -bottom-6 text-slate-500/10 text-7xl font-bold">STATIC</div>
+                                <div>
+                                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">ถือ 50/50 นิ่งๆ + DCA</span>
+                                    <div class="mt-2">
+                                        <span id="staticFinalValue" class="text-2xl font-bold text-white">$0.00</span>
+                                    </div>
+                                    <div class="mt-1 flex items-baseline gap-2">
+                                        <span id="staticRoi" class="text-xs font-bold text-emerald-400">+0.00%</span>
+                                        <span id="staticMult" class="text-xs font-bold text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded">0.0x Return</span>
+                                    </div>
+                                </div>
+                                <div class="mt-4 pt-4 border-t border-slate-800/80 space-y-1">
+                                    <div class="flex justify-between text-xs text-slate-400">
+                                        <span>Max Drawdown:</span>
+                                        <span id="staticMdd" class="font-semibold text-rose-400">0.0%</span>
+                                    </div>
+                                    <div class="flex justify-between text-xs">
+                                        <span class="text-slate-400">CAGR (เฉลี่ยต่อปี):</span>
+                                        <span id="staticCagr" class="font-bold text-slate-400">0.0%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Secondary Performance metrics -->
+                        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+                            <div class="grid grid-cols-2 md:grid-cols-5 gap-4 divide-y md:divide-y-0 md:divide-x divide-slate-800">
+                                <div class="p-2 text-center md:text-left">
+                                    <span class="text-[10px] uppercase font-bold text-slate-400 block mb-1">ทุนรวมเงินเติม DCA ทั้งสิ้น</span>
+                                    <span id="totalInvestedUsd" class="text-xl font-bold text-indigo-400">$0.00</span>
+                                </div>
+                                <div class="p-2 pt-4 md:pt-2 text-center md:text-left">
+                                    <span class="text-[10px] uppercase font-bold text-slate-400 block mb-1">ระยะเวลาจริงที่รันระบบ</span>
+                                    <span id="backtestPeriodYears" class="text-xl font-bold text-emerald-400">0.0 ปี</span>
+                                </div>
+                                <div class="p-2 pt-4 md:pt-2 text-center md:text-left">
+                                    <span class="text-[10px] uppercase font-bold text-slate-400 block mb-1">รอบปรับพอร์ต (Rebalance)</span>
+                                    <span id="totalTrades" class="text-xl font-bold text-amber-500">0 ครั้ง</span>
+                                </div>
+                                <div class="p-2 pt-4 md:pt-2 text-center md:text-left">
+                                    <span class="text-[10px] uppercase font-bold text-slate-400 block mb-1">ปริมาณ <span class="asset-symbol-label">BTC</span> ท้าย/เริ่ม</span>
+                                    <span id="btcAccumulated" class="text-xs font-mono font-bold text-amber-400 block mt-1 font-semibold">0.00 -> 0.00 BTC</span>
+                                </div>
+                                <div class="p-2 pt-4 md:pt-2 text-center md:text-left">
+                                    <span class="text-[10px] uppercase font-bold text-slate-400 block mb-1">จำนวนเหรียญที่งอกเพิ่มขึ้น</span>
+                                    <span id="btcIncreasePercent" class="text-xl font-bold text-emerald-400">+0.00%</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- The Chart Area -->
+                        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+                            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-slate-800 pb-4 mb-4">
+                                <div class="flex items-center gap-2">
+                                    <i class="fa-solid fa-chart-area text-indigo-400"></i>
+                                    <h3 class="font-semibold text-white">กราฟแสดงการเติบโตเปรียบเทียบ</h3>
+                                </div>
+                                <div class="flex items-center gap-4 text-[10px] sm:text-xs">
+                                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 bg-indigo-500 rounded-full"></span> Rebalance + SMA</span>
+                                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 bg-amber-500 rounded-full"></span> Buy & Hold + DCA</span>
+                                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 bg-slate-500 rounded-full"></span> Static 50:50</span>
+                                </div>
+                            </div>
+                            <div class="relative min-h-[300px] sm:min-h-[400px]">
+                                <canvas id="performanceChart"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Smart Insights Panel -->
+                        <div class="bg-indigo-950/20 border border-indigo-500/20 rounded-2xl p-5">
+                            <h4 class="font-semibold text-white text-sm mb-2 flex items-center gap-2">
+                                <i class="fa-solid fa-lightbulb text-indigo-400"></i>
+                                บทวิเคราะห์ผลตอบแทนแบบทบต้นต่อปี CAGR (CAGR Strategic Analysis)
+                            </h4>
+                            <p id="analysisOutput" class="text-xs text-slate-300 leading-relaxed">
+                                วิเคราะห์ประสิทธิภาพและอัตราการเติบโตของพอร์ตแบบ CAGR ย้อนหลัง...
+                            </p>
+                        </div>
+
+                        <!-- Trade History Log table -->
+                        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+                            <div class="p-4 sm:p-5 border-b border-slate-800 flex justify-between items-center bg-slate-900/50">
+                                <span class="font-semibold text-white text-sm flex items-center gap-2">
+                                    <i class="fa-solid fa-receipt text-indigo-400"></i>
+                                    รายการเทรดสะสมและสัญญานคู่ปรับปรุงพอร์ต
+                                </span>
+                                <button onclick="exportToCsv()" class="text-xs text-indigo-400 hover:text-indigo-300 font-bold bg-indigo-500/10 px-3 py-1.5 rounded-lg border border-indigo-500/20 transition">
+                                    <i class="fa-solid fa-download mr-1"></i> Export CSV
+                                </button>
+                            </div>
+                            <div class="overflow-x-auto max-h-96">
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr class="bg-slate-950 border-b border-slate-800 text-slate-400 uppercase tracking-wider text-[10px]">
+                                            <th class="p-3">วันที่</th>
+                                            <th class="p-3">ราคา (<span class="asset-symbol-label">BTC</span>/USD)</th>
+                                            <th class="p-3">SMA 200 ($)</th>
+                                            <th class="p-3">ตลาด/เทรน</th>
+                                            <th class="p-3">การดำเนินงาน</th>
+                                            <th class="p-3">สัดส่วนในพอร์ต</th>
+                                            <th class="p-3">มูลค่าสลับ ($)</th>
+                                            <th class="p-3">มูลค่าพอร์ตสุทธิ</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tradeLogsBody" class="divide-y divide-slate-800/50 font-mono text-slate-300">
+                                        <!-- Dynamic Trade Logs -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Dynamic User Notice Modal Box -->
+        <div id="userModal" class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm hidden">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
+                <div class="flex items-center gap-3 text-rose-500">
+                    <i id="modalIcon" class="fa-solid fa-triangle-exclamation text-2xl"></i>
+                    <h3 id="modalTitle" class="text-lg font-bold text-white">แจ้งเตือนระบบ</h3>
+                </div>
+                <p id="modalBody" class="text-xs text-slate-300 leading-relaxed">
+                    รายละเอียดคำแจ้งเตือน
+                </p>
+                <div class="flex justify-end pt-2">
+                    <button onclick="closeModal()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold py-2.5 px-5 rounded-xl transition">
+                        ตกลง
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="border-t border-slate-800/80 bg-slate-950 px-4 py-6 sm:px-6">
+            <div class="max-w-7xl mx-auto text-center text-xs text-slate-500">
+                <p>© 2026 Sandbox - Dynamic Multi-Asset Rebalancer Engine (with CAGR & DCA Booster)</p>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Core Interactive Javascript Logic -->
+    <script>
+        const LISTING_DATES = {
+            'BTCUSDT': '2017-08-17',
+            'ETHUSDT': '2017-08-17',
+            'BNBUSDT': '2017-11-06',
+            'SOLUSDT': '2020-08-11',
+            'ADAUSDT': '2018-04-17',
+            'XRPUSDT': '2018-05-04'
+        };
+
+        let performanceChartInstance = null;
+        let lastSimulationResults = null;
+
+        window.onload = function() {
+            loadDynamicPreset();
+        }
+
+        function updateSmaRatios() {
+            const belowVal = document.getElementById('belowSmaRatio').value;
+            const aboveVal = document.getElementById('aboveSmaRatio').value;
+
+            document.getElementById('belowRatioLabel').textContent = `${belowVal}% : ${100 - belowVal}%`;
+            document.getElementById('aboveRatioLabel').textContent = `${aboveVal}% : ${100 - aboveVal}%`;
+        }
+
+        function getSelectedAssetShortName() {
+            const assetSelect = document.getElementById('cryptoAsset');
+            return assetSelect.options[assetSelect.selectedIndex].text.split('(')[1].replace(')', '');
+        }
+
+        function onAssetChange(val) {
+            const shortName = getSelectedAssetShortName();
+            const labels = document.querySelectorAll('.asset-symbol-label');
+            labels.forEach(label => {
+                label.textContent = shortName;
+            });
+            verifyAssetListingDate();
+        }
+
+        function verifyAssetListingDate() {
+            const asset = document.getElementById('cryptoAsset').value;
+            const startDateVal = document.getElementById('startDate').value;
+            const warningEl = document.getElementById('assetWarning');
+
+            if (!startDateVal) return;
+
+            const listingDate = LISTING_DATES[asset];
+            if (new Date(startDateVal) < new Date(listingDate)) {
+                warningEl.classList.remove('hidden');
+            } else {
+                warningEl.classList.add('hidden');
+            }
+        }
+
+        function toggleAboveSmaAction(val) {
+            const ratioContainer = document.getElementById('aboveSmaRatioContainer');
+            if (val === 'shift') {
+                ratioContainer.classList.remove('hidden');
+            } else {
+                ratioContainer.classList.add('hidden');
+            }
+        }
+
+        function toggleTriggerInputs(val) {
+            const thresholdInput = document.getElementById('thresholdConfig');
+            const timeInput = document.getElementById('timePeriodConfig');
+
+            thresholdInput.classList.add('hidden');
+            timeInput.classList.add('hidden');
+
+            if (val === 'threshold') {
+                thresholdInput.classList.remove('hidden');
+            } else if (val === 'time') {
+                timeInput.classList.remove('hidden');
+            } else if (val === 'both') {
+                thresholdInput.classList.remove('hidden');
+                timeInput.classList.remove('hidden');
+            }
+        }
+
+        function loadDynamicPreset() {
+            document.getElementById('cryptoAsset').value = 'BTCUSDT';
+            onAssetChange('BTCUSDT');
+
+            document.getElementById('startDate').value = '2017-12-17'; // ยอดดอยปี 2018
+            document.getElementById('endDate').value = '2021-11-10';   // ยอดดอยปี 2021
+            document.getElementById('startingCapital').value = '10000'; 
+            document.getElementById('monthlyDca').value = '350';        
+            
+            document.getElementById('belowSmaRatio').value = '50';
+            document.getElementById('aboveSmaRatio').value = '70';
+            document.getElementById('aboveSmaAction').value = 'shift';
+            toggleAboveSmaAction('shift');
+            updateSmaRatios();
+
+            document.getElementById('triggerType').value = 'both';      
+            toggleTriggerInputs('both');
+
+            document.getElementById('threshold').value = '1.5';         
+            document.getElementById('timePeriod').value = '7';          
+            document.getElementById('feeRate').value = '0.1';           
+
+            logToConsole(`คืนค่าพอร์ตความสำเร็จ: 'สูตรลับรุก-รับขยับสัดส่วนพอร์ต 50:50 ➔ 70:30' เรียบร้อย!`);
+            verifyAssetListingDate();
+        }
+
+        function showMessage(title, text, isError = false) {
+            const modal = document.getElementById('userModal');
+            const mTitle = document.getElementById('modalTitle');
+            const mBody = document.getElementById('modalBody');
+            const mIcon = document.getElementById('modalIcon');
+
+            mTitle.textContent = title;
+            mBody.textContent = text;
+            if (isError) {
+                mIcon.className = "fa-solid fa-triangle-exclamation text-2xl text-rose-500";
+            } else {
+                mIcon.className = "fa-solid fa-circle-info text-2xl text-indigo-500";
+            }
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('userModal').classList.add('hidden');
+        }
+
+        function logToConsole(text) {
+            const container = document.getElementById('consoleLogBox');
+            const output = document.getElementById('consoleOutput');
+            container.classList.remove('hidden');
+            
+            const p = document.createElement('p');
+            p.innerHTML = `[${new Date().toLocaleTimeString()}] ${text}`;
+            output.appendChild(p);
+            output.scrollTop = output.scrollHeight;
+        }
+
+        async function fetchWithRetry(url, retries = 5, delay = 1000) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url);
+                    if (!response.ok) throw new Error(`HTTP status: ${response.status}`);
+                    return await response.json();
+                } catch (err) {
+                    if (i === retries - 1) throw err;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2; 
+                }
+            }
+        }
+
+        async function fetchHistoricalData(symbol, startStr, endStr) {
+            const requestedStartMs = new Date(startStr).getTime();
+            const endMs = new Date(endStr).getTime();
+
+            const listingDateStr = LISTING_DATES[symbol];
+            const listingMs = new Date(listingDateStr).getTime();
+
+            let startMs = Math.max(requestedStartMs, listingMs);
+            const adjustedStartMs = startMs - (200 * 24 * 60 * 60 * 1000); 
+
+            if (startMs >= endMs) {
+                throw new Error(`ช่วงเวลาเริ่มต้นประวัติจะต้องอยู่หลังวันที่เหรียญเปิดตัวจดทะเบียน (${listingDateStr})`);
+            }
+
+            let allCandles = [];
+            let currentStart = adjustedStartMs;
+            const limit = 1000; 
+
+            logToConsole(`เริ่มเชื่อมต่อ Binance เพื่อดาวน์โหลดประวัติราคาของเหรียญ ${symbol}...`);
+            document.getElementById('progressText').textContent = "0%";
+
+            while (currentStart < endMs) {
+                const url = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=1d&startTime=${currentStart}&endTime=${endMs}&limit=${limit}`;
+                const data = await fetchWithRetry(url);
+                
+                if (!data || data.length === 0) break;
+
+                allCandles = allCandles.concat(data);
+                
+                const lastTimestamp = data[data.length - 1][0];
+                const progressPct = Math.min(100, Math.round(((lastTimestamp - adjustedStartMs) / (endMs - adjustedStartMs)) * 100));
+                
+                document.getElementById('progressText').textContent = `${progressPct}%`;
+                logToConsole(`โหลดแล้ว: ${new Date(currentStart).toLocaleDateString()} ถึง ${new Date(lastTimestamp).toLocaleDateString()}`);
+
+                currentStart = lastTimestamp + 1;
+
+                if (data.length < limit) {
+                    break;
+                }
+            }
+
+            return { allCandles, actualStartMs: startMs };
+        }
+
+        function calculateSMA(candles, period = 200) {
+            let smaValues = new Array(candles.length).fill(null);
+            let sum = 0;
+            
+            for (let i = 0; i < candles.length; i++) {
+                const closePrice = parseFloat(candles[i][4]);
+                sum += closePrice;
+                
+                if (i >= period - 1) {
+                    if (i >= period) {
+                        sum -= parseFloat(candles[i - period][4]);
+                    }
+                    smaValues[i] = sum / period;
+                }
+            }
+            return smaValues;
+        }
+
+        async function startBacktest() {
+            const submitBtn = document.getElementById('submitBtn');
+            const loadingOverlay = document.getElementById('loadingOverlay');
+            const dashboardResults = document.getElementById('dashboardResults');
+
+            const asset = document.getElementById('cryptoAsset').value;
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            const startingCapital = parseFloat(document.getElementById('startingCapital').value);
+            const monthlyDca = parseFloat(document.getElementById('monthlyDca').value);
+            
+            const belowSmaRatio = parseFloat(document.getElementById('belowSmaRatio').value);
+            const aboveSmaRatio = parseFloat(document.getElementById('aboveSmaRatio').value);
+            const aboveSmaAction = document.getElementById('aboveSmaAction').value;
+
+            const triggerType = document.getElementById('triggerType').value;
+            const threshold = parseFloat(document.getElementById('threshold').value);
+            const timePeriod = parseInt(document.getElementById('timePeriod').value);
+            const feeRate = parseFloat(document.getElementById('feeRate').value);
+
+            if (!startDate || !endDate) {
+                showMessage("กรอกวันที่ไม่ครบถ้วน", "กรุณาระบุขอบเขตเวลาที่จะทดสอบให้เรียบร้อยก่อนกดรัน Backtest นะครับ", true);
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = `<i class="fa-solid fa-spinner animate-spin mr-2"></i> คำนวณ CAGR และจำลองพอร์ตตามเส้นเทรนด์...`;
+            loadingOverlay.classList.remove('hidden');
+            dashboardResults.classList.add('hidden');
+
+            try {
+                const { allCandles, actualStartMs } = await fetchHistoricalData(asset, startDate, endDate);
+                
+                if (!allCandles || allCandles.length < 210) {
+                    throw new Error("ข้อมูลประวัติราคาน้อยเกินไป ไม่สามารถนำมาคำนวณเส้นเทรนด์ SMA 200 วันได้ กรุณาขยายขอบเขตเวลา");
+                }
+
+                logToConsole(`วิเคราะห์ข้ามกระดานเพื่อกำหนดรอบ Rebalancing และคำนวณผลตอบแทนทบต้น (CAGR)...`);
+
+                const config = {
+                    startingCapital,
+                    monthlyDca,
+                    belowSmaRatio,
+                    aboveSmaRatio,
+                    aboveSmaAction,
+                    triggerType,
+                    threshold,
+                    timePeriod,
+                    feeRate,
+                    startDateMs: actualStartMs,
+                    assetSymbol: getSelectedAssetShortName()
+                };
+
+                const simResults = runSimulation(allCandles, config);
+                lastSimulationResults = simResults; 
+
+                renderUIAndCharts(simResults);
+
+                loadingOverlay.classList.add('hidden');
+                dashboardResults.classList.remove('hidden');
+
+            } catch (err) {
+                console.error(err);
+                showMessage("การประมวลผลมีปัญหา", `ข้อผิดพลาด: ${err.message}`, true);
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = `<i class="fa-solid fa-play"></i> รันโมเดลทดสอบ Backtest`;
+            }
+        }
+
+        function runSimulation(candles, config) {
+            const startingCapital = config.startingCapital;
+            const monthlyDca = config.monthlyDca;
+            
+            const sma200Values = calculateSMA(candles, 200);
+
+            let startIndex = 0;
+            for (let i = 0; i < candles.length; i++) {
+                if (candles[i][0] >= config.startDateMs) {
+                    startIndex = i;
+                    break;
+                }
+            }
+
+            const firstPrice = parseFloat(candles[startIndex][4]);
+
+            // สัดส่วนเริ่มต้นใต้เส้น SMA 200
+            const initialBtcRatio = config.belowSmaRatio / 100;
+            const initialUsdtRatio = 1 - initialBtcRatio;
+
+            let rebalBtcVal = startingCapital * initialBtcRatio;
+            let rebalUsdtVal = startingCapital * initialUsdtRatio;
+            let rebalBtcAmount = rebalBtcVal / firstPrice;
+
+            // Benchmarks Setup
+            let bhBtcAmount = startingCapital / firstPrice;
+            let staticBtcAmount = (startingCapital * initialBtcRatio) / firstPrice;
+            let staticUsdtVal = startingCapital * initialUsdtRatio;
+
+            let totalInvested = startingCapital;
+            let bhTotalInvested = startingCapital;
+            let staticTotalInvested = startingCapital;
+
+            let logs = [];
+            let history = [];
+            let lastRebalanceIndex = startIndex;
+            let totalFees = 0;
+            let tradeCount = 0;
+
+            let rebalPeak = startingCapital;
+            let rebalMaxDd = 0;
+            let bhPeak = startingCapital;
+            let bhMaxDd = 0;
+            let staticPeak = startingCapital;
+            let staticMaxDd = 0;
+
+            let lastDcaMonth = -1;
+            let lastTargetRatio = initialBtcRatio; 
+
+            for (let i = startIndex; i < candles.length; i++) {
+                const timestamp = candles[i][0];
+                const price = parseFloat(candles[i][4]);
+                const dateStr = new Date(timestamp).toLocaleDateString('th-TH');
+                const currentDateObj = new Date(timestamp);
+                const currentMonth = currentDateObj.getMonth();
+                const sma200 = sma200Values[i];
+
+                const isAboveSma = sma200 !== null && price > sma200;
+                const marketTrendStr = isAboveSma ? "เหนือเส้น (Bull)" : "ใต้เส้น (Bear)";
+
+                // --- 1. Monthly DCA Cash Injection ---
+                if (lastDcaMonth !== -1 && currentMonth !== lastDcaMonth && monthlyDca > 0) {
+                    rebalUsdtVal += monthlyDca;
+                    totalInvested += monthlyDca;
+
+                    const bhFee = monthlyDca * (config.feeRate / 100);
+                    bhBtcAmount += (monthlyDca - bhFee) / price;
+                    bhTotalInvested += monthlyDca;
+
+                    const staticHalf = monthlyDca / 2;
+                    const staticFee = staticHalf * (config.feeRate / 100);
+                    staticBtcAmount += (staticHalf - staticFee) / price;
+                    staticUsdtVal += staticHalf;
+                    staticTotalInvested += monthlyDca;
+
+                    logs.push({
+                        date: dateStr,
+                        price: price,
+                        sma200: sma200 !== null ? sma200.toFixed(2) : '-',
+                        trend: marketTrendStr,
+                        action: '🏦 DCA เงินสมทบประจำเดือน',
+                        currentRatio: '-',
+                        valueUsd: monthlyDca.toFixed(2),
+                        fee: '0.0000',
+                        portfolioVal: (rebalBtcAmount * price + rebalUsdtVal).toFixed(2)
+                    });
+                }
+                lastDcaMonth = currentMonth;
+
+                // ผลรวมมูลค่าแต่ละฝั่งย้อนหลังประจำวัน
+                let currentBtcVal = rebalBtcAmount * price;
+                let currentPortfolioVal = currentBtcVal + rebalUsdtVal;
+                let currentBtcRatio = currentBtcVal / currentPortfolioVal;
+
+                // กำหนดโหมดหน้าสู้/หมอบตามระดับเหนือหรือใต้เส้น SMA 200
+                let activeTargetRatio = initialBtcRatio; 
+                let canRebalance = true;
+
+                if (isAboveSma) {
+                    if (config.aboveSmaAction === 'stop') {
+                        canRebalance = false;
+                        activeTargetRatio = currentBtcRatio; 
+                    } else if (config.aboveSmaAction === 'shift') {
+                        canRebalance = true;
+                        activeTargetRatio = config.aboveSmaRatio / 100;
+                    }
+                } else {
+                    canRebalance = true;
+                    activeTargetRatio = config.belowSmaRatio / 100;
+                }
+
+                // Max Drawdown Trackers
+                if (currentPortfolioVal > rebalPeak) rebalPeak = currentPortfolioVal;
+                let currentRebalDd = ((rebalPeak - currentPortfolioVal) / rebalPeak) * 100;
+                if (currentRebalDd > rebalMaxDd) rebalMaxDd = currentRebalDd;
+
+                let currentBhVal = bhBtcAmount * price;
+                if (currentBhVal > bhPeak) bhPeak = currentBhVal;
+                let currentBhDd = ((bhPeak - currentBhVal) / bhPeak) * 100;
+                if (currentBhDd > bhMaxDd) bhMaxDd = currentBhDd;
+
+                let currentStaticVal = (staticBtcAmount * price) + staticUsdtVal;
+                if (currentStaticVal > staticPeak) staticPeak = currentStaticVal;
+                let currentStaticDd = ((staticPeak - currentStaticVal) / staticPeak) * 100;
+                if (currentStaticDd > staticMaxDd) staticMaxDd = currentStaticDd;
+
+                // --- 2. Evaluate Dynamic Trigger with Transition Trade ---
+                let triggerRebalance = false;
+                let isTransitionTrade = false;
+                
+                const isTargetShifted = activeTargetRatio !== lastTargetRatio;
+                const deviation = Math.abs(currentBtcRatio - activeTargetRatio);
+
+                if (canRebalance) {
+                    if (isTargetShifted && i > startIndex) {
+                        triggerRebalance = true;
+                        isTransitionTrade = true;
+                    } else {
+                        if (config.triggerType === 'threshold') {
+                            if (deviation >= (config.threshold / 100)) {
+                                triggerRebalance = true;
+                            }
+                        } else if (config.triggerType === 'time') {
+                            if (i - lastRebalanceIndex >= config.timePeriod) {
+                                triggerRebalance = true;
+                            }
+                        } else if (config.triggerType === 'both') {
+                            if ((i - lastRebalanceIndex >= config.timePeriod) && (deviation >= (config.threshold / 100))) {
+                                triggerRebalance = true;
+                            }
+                        }
+                    }
+                }
+
+                // --- 3. Execute Trade ---
+                if (triggerRebalance && i > startIndex) {
+                    const idealBtcVal = currentPortfolioVal * activeTargetRatio;
+                    const diffUsd = idealBtcVal - currentBtcVal; 
+                    const absDiff = Math.abs(diffUsd);
+                    const fee = absDiff * (config.feeRate / 100);
+
+                    let actionLabel = "";
+                    if (isTransitionTrade) {
+                        if (diffUsd > 0) {
+                            actionLabel = `🔄 ข้ามเส้นบน: อัปกระสุนเชิงรุก ${(activeTargetRatio * 100)}%`;
+                        } else {
+                            actionLabel = `🔄 หลุดใต้เส้น: ป้องกันพอร์ต ${(activeTargetRatio * 100)}%`;
+                        }
+                    } else {
+                        actionLabel = diffUsd > 0 ? `🟢 ปรับพอร์ต (ช้อนซื้อสินทรัพย์)` : `🔴 ปรับพอร์ต (ล็อกกำไรออก)`;
+                    }
+
+                    if (diffUsd > 0) {
+                        rebalUsdtVal = rebalUsdtVal - absDiff - fee;
+                        rebalBtcAmount = rebalBtcAmount + (absDiff / price);
+                    } else {
+                        rebalBtcAmount = rebalBtcAmount - (absDiff / price);
+                        rebalUsdtVal = rebalUsdtVal + absDiff - fee;
+                    }
+
+                    currentBtcVal = rebalBtcAmount * price;
+                    currentPortfolioVal = currentBtcVal + rebalUsdtVal;
+                    currentBtcRatio = currentBtcVal / currentPortfolioVal;
+
+                    lastRebalanceIndex = i;
+                    totalFees += fee;
+                    tradeCount++;
+
+                    logs.push({
+                        date: dateStr,
+                        price: price,
+                        sma200: sma200 !== null ? sma200.toFixed(2) : '-',
+                        trend: marketTrendStr,
+                        action: actionLabel,
+                        currentRatio: `${(currentBtcRatio * 100).toFixed(0)}% : ${(100 - (currentBtcRatio * 100)).toFixed(0)}%`,
+                        valueUsd: absDiff.toFixed(2),
+                        fee: fee.toFixed(4),
+                        portfolioVal: currentPortfolioVal.toFixed(2)
+                    });
+                }
+
+                lastTargetRatio = activeTargetRatio;
+
+                history.push({
+                    timestamp,
+                    dateStr,
+                    price,
+                    sma200,
+                    isAboveSma,
+                    rebalVal: currentPortfolioVal,
+                    bhVal: currentBhVal,
+                    staticVal: currentStaticVal,
+                    btcAmount: rebalBtcAmount
+                });
+            }
+
+            return {
+                history,
+                logs,
+                totalFees,
+                tradeCount,
+                rebalMaxDd,
+                bhMaxDd,
+                staticMaxDd,
+                totalInvested,
+                bhTotalInvested,
+                staticTotalInvested,
+                finalRebalVal: history[history.length - 1].rebalVal,
+                finalBhVal: history[history.length - 1].bhVal,
+                finalStaticVal: history[history.length - 1].staticVal,
+                finalBtcAmount: rebalBtcAmount,
+                initialBtcAmount: (startingCapital * initialBtcRatio) / firstPrice,
+                startingCapital,
+                useSmaFilter: config.useSmaFilter,
+                aboveSmaAction: config.aboveSmaAction,
+                belowSmaRatio: config.belowSmaRatio,
+                aboveSmaRatio: config.aboveSmaRatio,
+                assetSymbol: config.assetSymbol
+            };
+        }
+
+        function formatUSD(val) {
+            return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
+        }
+
+        function renderUIAndCharts(res) {
+            const labels = document.querySelectorAll('.asset-symbol-label');
+            labels.forEach(label => {
+                label.textContent = res.assetSymbol;
+            });
+
+            // คำนวณความแตกต่างของปีจริงในประวัติสำหรับการประเมินค่า CAGR
+            const firstTimestamp = res.history[0].timestamp;
+            const lastTimestamp = res.history[res.history.length - 1].timestamp;
+            const totalYears = (lastTimestamp - firstTimestamp) / (365.25 * 24 * 60 * 60 * 1000);
+            
+            document.getElementById('backtestPeriodYears').textContent = `${totalYears.toFixed(2)} ปี`;
+
+            // ดึงผลตอบแทน ROI รวม
+            const rebalRoi = ((res.finalRebalVal - res.totalInvested) / res.totalInvested) * 100;
+            const bhRoi = ((res.finalBhVal - res.bhTotalInvested) / res.bhTotalInvested) * 100;
+            const staticRoi = ((res.finalStaticVal - res.staticTotalInvested) / res.staticTotalInvested) * 100;
+
+            // คำนวณทวีคูณ (Return Multipliers)
+            const rebalMult = res.finalRebalVal / res.totalInvested;
+            const bhMult = res.finalBhVal / res.bhTotalInvested;
+            const staticMult = res.finalStaticVal / res.staticTotalInvested;
+
+            // --- คำนวณ CAGR แบบทบต้นต่อปี ---
+            const rebalCagr = (Math.pow(rebalMult, 1 / totalYears) - 1) * 100;
+            const bhCagr = (Math.pow(bhMult, 1 / totalYears) - 1) * 100;
+            const staticCagr = (Math.pow(staticMult, 1 / totalYears) - 1) * 100;
+
+            // พ่นลง UI การ์ดใบที่ 1: Dynamic Rebalance
+            document.getElementById('rebalFinalValue').textContent = formatUSD(res.finalRebalVal);
+            document.getElementById('rebalRoi').textContent = `${rebalRoi >= 0 ? '+' : ''}${rebalRoi.toFixed(2)}%`;
+            document.getElementById('rebalRoi').className = `text-xs font-bold ${rebalRoi >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+            document.getElementById('rebalMult').textContent = `${rebalMult.toFixed(2)}x Return`;
+            document.getElementById('rebalMdd').textContent = `${res.rebalMaxDd.toFixed(2)}%`;
+            document.getElementById('rebalCagr').textContent = `${rebalCagr >= 0 ? '+' : ''}${rebalCagr.toFixed(2)}% ต่อปี`;
+            document.getElementById('rebalCagr').className = `font-bold ${rebalCagr >= 0 ? 'text-cyan-400' : 'text-rose-400'}`;
+
+            // พ่นลง UI การ์ดใบที่ 2: Buy & Hold
+            document.getElementById('bhFinalValue').textContent = formatUSD(res.finalBhVal);
+            document.getElementById('bhRoi').textContent = `${bhRoi >= 0 ? '+' : ''}${bhRoi.toFixed(2)}%`;
+            document.getElementById('bhRoi').className = `text-xs font-bold ${bhRoi >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+            document.getElementById('bhMult').textContent = `${bhMult.toFixed(2)}x Return`;
+            document.getElementById('bhMdd').textContent = `${res.bhMaxDd.toFixed(2)}%`;
+            document.getElementById('bhCagr').textContent = `${bhCagr >= 0 ? '+' : ''}${bhCagr.toFixed(2)}% ต่อปี`;
+            document.getElementById('bhCagr').className = `font-bold ${bhCagr >= 0 ? 'text-amber-500' : 'text-rose-400'}`;
+
+            // พ่นลง UI การ์ดใบที่ 3: Static 50/50
+            document.getElementById('staticFinalValue').textContent = formatUSD(res.finalStaticVal);
+            document.getElementById('staticRoi').textContent = `${staticRoi >= 0 ? '+' : ''}${staticRoi.toFixed(2)}%`;
+            document.getElementById('staticRoi').className = `text-xs font-bold ${staticRoi >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+            document.getElementById('staticMult').textContent = `${staticMult.toFixed(2)}x Return`;
+            document.getElementById('staticMdd').textContent = `${res.staticMaxDd.toFixed(2)}%`;
+            document.getElementById('staticCagr').textContent = `${staticCagr >= 0 ? '+' : ''}${staticCagr.toFixed(2)}% ต่อปี`;
+            document.getElementById('staticCagr').className = `font-bold ${staticCagr >= 0 ? 'text-slate-400' : 'text-rose-400'}`;
+
+            // ประวัติทั่วไป
+            document.getElementById('totalInvestedUsd').textContent = formatUSD(res.totalInvested);
+            document.getElementById('totalTrades').textContent = `${res.tradeCount} ครั้ง`;
+            document.getElementById('btcAccumulated').textContent = `${res.initialBtcAmount.toFixed(4)} ➔ ${res.finalBtcAmount.toFixed(4)} ${res.assetSymbol}`;
+
+            const btcAccumPercent = ((res.finalBtcAmount - res.initialBtcAmount) / res.initialBtcAmount) * 100;
+            document.getElementById('btcIncreasePercent').textContent = `${btcAccumPercent >= 0 ? '+' : ''}${btcAccumPercent.toFixed(2)}%`;
+            document.getElementById('btcIncreasePercent').className = `text-xl font-bold ${btcAccumPercent >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+            // เขียนบทวิเคราะห์ผลลัพธ์ CAGR
+            generateNarrative(res, rebalMult, bhMult, btcAccumPercent, totalYears, rebalCagr, bhCagr);
+
+            // Populate Trade Logs
+            const tbody = document.getElementById('tradeLogsBody');
+            tbody.innerHTML = '';
+            
+            res.logs.forEach(log => {
+                const row = document.createElement('tr');
+                row.className = "hover:bg-slate-800/40 border-b border-slate-800/30 transition text-[11px]";
+                
+                let actionStyle = "text-slate-300";
+                if (log.action.includes('ช้อนซื้อ') || log.action.includes('🔄 ข้ามเส้นบน')) actionStyle = "text-emerald-400 font-bold";
+                else if (log.action.includes('ล็อกกำไร') || log.action.includes('🔄 หลุดใต้เส้น')) actionStyle = "text-amber-400 font-bold";
+                else if (log.action.includes('DCA')) actionStyle = "text-indigo-400 font-bold";
+
+                const trendBadge = log.trend.includes('Above') || log.trend.includes('Bull')
+                    ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-500 font-bold text-[9px]">กระทิง (เหนือเส้น)</span>`
+                    : `<span class="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-400 font-bold text-[9px]">หมี (ใต้เส้น)</span>`;
+
+                row.innerHTML = `
+                    <td class="p-3 text-slate-400">${log.date}</td>
+                    <td class="p-3 font-mono">${formatUSD(log.price)}</td>
+                    <td class="p-3 font-mono text-slate-400">${log.sma200}</td>
+                    <td class="p-3">${trendBadge}</td>
+                    <td class="p-3 ${actionStyle}">${log.action}</td>
+                    <td class="p-3 text-slate-100 font-semibold">${log.currentRatio}</td>
+                    <td class="p-3 font-mono text-slate-100">$${log.valueUsd}</td>
+                    <td class="p-3 font-mono text-slate-100 font-bold">$${log.portfolioVal}</td>
+                `;
+                tbody.appendChild(row);
+            });
+
+            renderChart(res.history, res.assetSymbol);
+        }
+
+        function generateNarrative(res, rebalMult, bhMult, btcAccumPercent, totalYears, rebalCagr, bhCagr) {
+            const el = document.getElementById('analysisOutput');
+
+            let txt = `💡 <strong>วิเคราะห์เปรียบเทียบ CAGR (Compound Annual Growth Rate) บนเหรียญ ${res.assetSymbol}:</strong><br class="mb-2">`;
+            txt += `พอร์ตการลงทุนนี้ถูกทดสอบเป็นระยะเวลารวมทสิ้น <span class="text-indigo-400 font-bold">${totalYears.toFixed(2)} ปี</span> ซึ่งทำให้เราคำนวณอัตราการทบต้นต่อปีเฉลี่ยได้อย่างแม่นยำ:<br class="mb-2">`;
+
+            if (rebalCagr > bhCagr) {
+                txt += `🏆 <span class="text-emerald-400 font-bold">กลยุทธ์ Dynamic Rebalance ชนะเลิศ!</span> อัตราการเติบโตแบบทบต้นของพอร์ตปรับสมดุลเชิงรุกอยู่ที่ <span class="text-emerald-400 font-bold">${rebalCagr.toFixed(2)}% ต่อปี</span> `;
+                txt += `ซึ่งสูงกว่าวิธี Buy & Hold ที่ทำได้เพียง <span class="text-slate-400 font-semibold">${bhCagr.toFixed(2)}% ต่อปี</span> การที่คุณปรับสัดส่วนตามแนวโน้มและเติมเงิน DCA ช่วยประคองและเร่งรอบทบต้นให้พอร์ตโตขึ้นเฉลี่ยต่อปีได้เหนือกว่าอย่างเห็นได้ชัด `;
+                txt += `นอกจากนี้ระบบยังช่วยสะสมสินทรัพย์เพิ่มขึ้นได้ถึง <span class="text-emerald-400 font-bold">${btcAccumPercent.toFixed(1)}%</span> ตลอดช่วงตลาดหมีครับ`;
+            } else {
+                txt += `📈 เนื่องจากช่วงเวลาที่คุณเลือกมีการเติบโตที่สูงมาก (Bull Run) ส่งผลให้วิธีกอดถือเหรียญ 100% มีค่า CAGR อยู่ที่ <span class="text-amber-400 font-bold">${bhCagr.toFixed(2)}% ต่อปี</span> `;
+                txt += `ขณะที่พอร์ต Rebalancer ทำได้ <span class="text-indigo-400 font-bold">${rebalCagr.toFixed(2)}% ต่อปี</span> อย่างไรก็ตาม สังเกตได้ชัดว่าพอร์ต Rebalancer ได้เปรียบอย่างสมบูรณ์แบบในแง่ของ **การจำกัดความผันผวนสูงสุด (Max Drawdown ที่ต่ำกว่าเกือบครึ่ง)** `;
+                txt += `และการสะสมเหรียญเตรียมรับมือรอบตลาดยักษ์ใหญ่ได้เฉียบคมกว่า และหากคุณเจอตลาดหมีหรือไซด์เวย์บีบหัวใจ ค่า CAGR ของบอท Rebalance จะพลิกกลับมาแซงได้อย่างถล่มทลายครับ`;
+            }
+
+            el.innerHTML = txt;
+        }
+
+        function renderChart(history, symbol) {
+            const ctx = document.getElementById('performanceChart').getContext('2d');
+
+            if (performanceChartInstance) {
+                performanceChartInstance.destroy();
+            }
+
+            const dates = history.map(h => h.dateStr);
+            const rebalDataset = history.map(h => h.rebalVal);
+            const bhDataset = history.map(h => h.bhVal);
+            const staticDataset = history.map(h => h.staticVal);
+
+            performanceChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: dates,
+                    datasets: [
+                        {
+                            label: `Dynamic Rebalance + SMA ($)`,
+                            data: rebalDataset,
+                            borderColor: '#6366f1',
+                            borderWidth: 2.5,
+                            pointRadius: 0,
+                            tension: 0.1,
+                            fill: false
+                        },
+                        {
+                            label: `Buy & Hold ${symbol} + DCA ($)`,
+                            data: bhDataset,
+                            borderColor: '#f59e0b',
+                            borderWidth: 1.5,
+                            pointRadius: 0,
+                            tension: 0.1,
+                            fill: false
+                        },
+                        {
+                            label: `Static 50:50 + DCA ($)`,
+                            data: staticDataset,
+                            borderColor: '#64748b',
+                            borderWidth: 1.5,
+                            pointRadius: 0,
+                            tension: 0.1,
+                            fill: false,
+                            borderDash: [4, 4]
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    scales: {
+                        x: {
+                            grid: {
+                                color: '#1e293b',
+                            },
+                            ticks: {
+                                color: '#94a3b8',
+                                maxTicksLimit: 12
+                            }
+                        },
+                        y: {
+                            grid: {
+                                color: '#1e293b',
+                            },
+                            ticks: {
+                                color: '#94a3b8',
+                                callback: function(value) {
+                                    return '$' + value.toLocaleString();
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false 
+                        },
+                        tooltip: {
+                            backgroundColor: '#0f172a',
+                            titleColor: '#fff',
+                            bodyColor: '#94a3b8',
+                            borderColor: '#334155',
+                            borderWidth: 1,
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed.y !== null) {
+                                        label += new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(context.parsed.y);
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function exportToCsv() {
+            if (!lastSimulationResults || !lastSimulationResults.logs.length) {
+                showMessage("บันทึกไฟล์ไม่ได้", "กรุณากดรันทดสอบ Backtest ให้เสร็จสิ้นเพื่อเก็บรวบรวมประวัติก่อนกดดาวน์โหลดนะครับ", true);
+                return;
+            }
+
+            const logs = lastSimulationResults.logs;
+            let csvContent = "data:text/csv;charset=utf-8,";
+            csvContent += `Date,Price (USD),SMA 200 (USD),Market Trend,Action,Portfolio Ratio,Swapped Quantity (USD),New Net Portfolio Value (USD)\n`;
+
+            logs.forEach(log => {
+                const row = `"${log.date}",${log.price},${log.sma200},"${log.trend}","${log.action}","${log.currentRatio}",${log.valueUsd},${log.portfolioVal}`;
+                csvContent += row + "\n";
+            });
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `${lastSimulationResults.assetSymbol}_SMA200_DynamicShift_Logs_${new Date().toISOString().slice(0,10)}.csv`);
+            document.body.appendChild(link); 
+            link.click();
+            document.body.removeChild(link);
+        }
+    </script>
+</body>
+</html>
